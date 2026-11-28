@@ -72,6 +72,13 @@ hardware/rpi5datv-dvbt-dac-backups
 
 # rpi5datv: keep our hand-written Makefile, ignore build output
 !src/Makefile
+!experiments/dvbt/Makefile
 src/build/
+# experiments/dvbt build output (built on the Pi by its Makefile)
+experiments/dvbt/quant
+experiments/dvbt/dacplay
+experiments/dvbt/ppplay
+experiments/dvbt/captest
+experiments/dvbt/ytest
 bin/*
 !bin/.gitkeep

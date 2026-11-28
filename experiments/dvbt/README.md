@@ -40,15 +40,24 @@ reasoning and the RP1 pitfalls.
 | `mkramp.py`, `pp_check.py`, `pp_dump.py`, `pp_verify.py`, `pp_chunks.py` | test patterns and capture analysis for ppplay timing checks |
 | `Makefile` | builds the C tools (on the Pi) |
 
-## Make and play a test-card loop (on the Pi)
+## Build and play a test-card loop (on the Pi)
+
+Needs GNU Radio with gr-dtv, numpy and scipy (Raspberry Pi OS has them;
+otherwise `sudo apt install gnuradio python3-numpy python3-scipy`) and
+rpi5datv installed. Build the C tools in this folder, then work in a
+scratch folder: the files are big (~2 GB while generating), and `/tmp`
+is RAM, so they vanish on reboot.
 
 ```bash
-make
+D=~/snooodtv/rpi5datv/experiments/dvbt     # this folder in your clone
+make -C $D                                 # quant, ppplay, dacplay, captest, ytest
+mkdir -p /tmp/dvbt && cd /tmp/dvbt
 rpi5datv -t -s 3600 -c 3/4 --ts-out tc8.ts --duration 12
-python3 dvbt_loop.py 8 tc8.ts tc8_474.f32               # ~1 min
-./quant 4 2 0.22 2.8 tc8_474.f32 tc8_474_4b.u8
-python3 dac_sim.py pack 8 tc8_474_4b.u8 4 32 tc8_474_4b.u32
-./ppplay tc8_474_4b.u32 22 4 32 6 247520 3600          # GPIO 22-25, gap-free
+python3 $D/dvbt_loop.py 8 tc8.ts tc8_474.f32             # ~1 min
+$D/quant 4 2 0.22 2.8 tc8_474.f32 tc8_474_4b.u8
+python3 $D/dac_sim.py pack 8 tc8_474_4b.u8 4 32 tc8_474_4b.u32
+rm tc8_474.f32
+$D/ppplay tc8_474_4b.u32 22 4 32 6 247520 3600           # play for an hour, Ctrl-C stops
 ```
 
 `ppplay FILE GPIO NPINS PULL_BITS DIV TURN_WORDS SECONDS`: TURN_WORDS
@@ -56,16 +65,18 @@ must split the file into an even number of turns (247520 = 200 turns
 for the 4-bit loop, 198016 for the 3-bit one); DIV must be even. It also
 uses GPIO 27 (header pin 13) as its internal start signal, so leave that
 pin unconnected. 3-bit loop on GPIO 23–25 (the DAC board's R2–R4):
-`./ppplay tc8_474_3b.u32 23 3 30 6 198016 3600`.
+make the 3-bit codes with `$D/quant 3 2 0.22 2.5 ...` and
+`dac_sim.py pack 8 ... 3 30 ...`, then
+`$D/ppplay tc8_474_3b.u32 23 3 30 6 198016 3600`.
 
 On the TV: manual tuning, 474.000 MHz (UK channel 21), bandwidth 8 MHz.
 
 Check it in simulation first (decode through the modelled DAC):
 
 ```bash
-head -c 60000000 tc8_474_4b.u8 > part.u8                # ~1.8 s is plenty
-python3 dac_sim.py image 8 part.u8 4 img.cf32 0.02 50   # 2 % gain error, 50 ps skew
-python3 dvbt_rx.py img.cf32 out.ts tc8.ts               # MER + packets
+head -c 60000000 tc8_474_4b.u8 > part.u8                  # ~1.8 s is plenty
+python3 $D/dac_sim.py image 8 part.u8 4 img.cf32 0.02 50  # 2 % gain error, 50 ps skew
+python3 $D/dvbt_rx.py img.cf32 out.ts tc8.ts              # MER + packets
 ```
 
 ## Wiring

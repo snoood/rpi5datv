@@ -47,7 +47,7 @@ int main(int argc, char **argv)
     sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_RX);
     sm_config_set_clkdiv_int_frac(&c, (uint16_t)div, 0);
     pio_sm_init(pio, (uint)smc, coff, &c);
-    int r = pio_sm_config_xfer(pio, (uint)smc, PIO_DIR_FROM_SM, (uint)(getenv("CAP_BOUNCE") ? atol(getenv("CAP_BOUNCE")) : bytes), getenv("CAP_COUNT") ? atoi(getenv("CAP_COUNT")) : 1);
+    int r = pio_sm_config_xfer(pio, (uint)smc, PIO_DIR_FROM_SM, (uint)(getenv("CAP_BOUNCE") ? (size_t)atol(getenv("CAP_BOUNCE")) : bytes), getenv("CAP_COUNT") ? atoi(getenv("CAP_COUNT")) : 1);
     if (r) { fprintf(stderr, "config_xfer: %d\n", r); return 1; }
     pio_enable_sm_in_sync_mask(pio, (1u << smt) | (1u << smc));
     uint8_t *buf = malloc(bytes);

@@ -33,4 +33,9 @@ int pio_out_open(const pio_out_cfg_t *cfg);
 int pio_out_write(const uint32_t *words, size_t nwords);
 void pio_out_close(void);
 
+/* Header check: flash `gpio` (e.g. an LED on GPIO 21, header pin 40)
+ * on/off `cycles` times, `half_ms` each half, then leave it off and
+ * released. Uses its own PIO state machine; returns 0 or -1. */
+int pio_out_blink(int gpio, int cycles, int half_ms, volatile int *stop);
+
 #endif

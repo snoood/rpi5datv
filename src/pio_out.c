@@ -9,6 +9,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#include <unistd.h>
 
 #include "piolib.h"
 
@@ -321,4 +323,90 @@ void pio_out_close(void)
     g_pio = NULL;
     g_sm = -1;
     g_offset = -1;
+}
+
+/*
+ * Blink a GPIO for checking which header pin is which. A two-instruction
+ * PIO program ("pull block; out pins, 1") sets the pin to bit 0 of each
+ * word we put and then holds it. Only non-blocking FIFO puts are used: a
+ * blocking put to a stalled state machine hangs the RP1 firmware until a
+ * reboot. Pin direction/level are set before pio_sm_init (the set-up
+ * helpers disturb the SM they run on).
+ */
+static int blink_put(PIO pio, uint sm, uint32_t v)
+{
+    for (int i = 0; i < 200; i++) {               /* up to ~20 ms */
+        if (!pio_sm_is_tx_fifo_full(pio, sm)) {
+            pio_sm_put(pio, sm, v);
+            return 0;
+        }
+        usleep(100);
+    }
+    return -1;
+}
+
+int pio_out_blink(int gpio, int cycles, int half_ms, volatile int *stop)
+{
+    if (gpio < 0 || gpio > 27) {
+        fprintf(stderr, "blink GPIO must be 0..27\n");
+        return -1;
+    }
+    PIO pio = pio_open(0);
+    if (PIO_IS_ERR(pio)) {
+        fprintf(stderr, "Cannot open /dev/pio0 (error %d). Run ./install.sh, or check you are in "
+                        "the 'gpio' group.\n", PIO_ERR_VAL(pio));
+        return -1;
+    }
+    pio_select(pio);
+    pio_enable_fatal_errors(pio, false);
+    int sm = pio_claim_unused_sm(pio, false);
+    if (sm < 0) {
+        fprintf(stderr, "No free PIO state machine\n");
+        pio_close(pio);
+        return -1;
+    }
+    static const uint16_t ins[2] = { 0x80a0 /* pull block */, 0x6001 /* out pins, 1 */ };
+    const pio_program_t prog = { .instructions = ins, .length = 2, .origin = -1 };
+    if (!pio_can_add_program(pio, &prog)) {
+        fprintf(stderr, "No room in PIO instruction memory\n");
+        pio_sm_unclaim(pio, (uint)sm);
+        pio_close(pio);
+        return -1;
+    }
+    uint off = pio_add_program(pio, &prog);
+    const uint32_t mask = 1u << gpio;
+
+    pio_gpio_init(pio, (uint)gpio);
+    gpio_set_drive_strength((uint)gpio, GPIO_DRIVE_STRENGTH_8MA);
+    pio_sm_set_pins_with_mask(pio, (uint)sm, 0, mask);
+    pio_sm_set_pindirs_with_mask(pio, (uint)sm, mask, mask);
+    pio_sm_config c = pio_get_default_sm_config();
+    sm_config_set_out_pins(&c, (uint)gpio, 1);
+    sm_config_set_wrap(&c, off, off + 1);
+    sm_config_set_out_shift(&c, true, false, 32);
+    pio_sm_init(pio, (uint)sm, off, &c);
+    pio_sm_config_xfer(pio, (uint)sm, PIO_DIR_TO_SM, 4096, 2);   /* FIFO access needs it */
+    pio_sm_clear_fifos(pio, (uint)sm);
+    pio_sm_set_enabled(pio, (uint)sm, true);
+
+    int ret = 0;
+    printf("Blinking GPIO %d: %d x (%d ms on, %d ms off)\n", gpio, cycles, half_ms, half_ms);
+    for (int i = 0; i < 2 * cycles && !(stop && *stop); i++) {
+        int on = !(i & 1);
+        if (blink_put(pio, (uint)sm, (uint32_t)on)) {
+            fprintf(stderr, "PIO not responding\n");
+            ret = -1;
+            break;
+        }
+        printf("  %s\n", on ? "on" : "off");
+        usleep((useconds_t)half_ms * 1000);
+    }
+    blink_put(pio, (uint)sm, 0);                  /* finish off */
+    usleep(2000);
+    pio_sm_set_enabled(pio, (uint)sm, false);
+    pio_sm_set_pindirs_with_mask(pio, (uint)sm, 0, mask);   /* release the pin */
+    pio_remove_program(pio, &prog, off);
+    pio_sm_unclaim(pio, (uint)sm);
+    pio_close(pio);
+    return ret;
 }

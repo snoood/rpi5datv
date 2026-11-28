@@ -76,6 +76,25 @@ straight into a receiver: `rpi5datv-tuner-link` (this DVB-S output; a
 DVB-S receiver is needed — an ordinary terrestrial TV tuner can't decode
 DVB-S) and `rpi5datv-dvbt-dac` (the experimental DVB-T output below).
 
+### Checking the header connection
+
+If your connector is hard to see (e.g. a cut-down prototyping board
+pushed onto the header), fit an LED with a **330 Ω** resistor between
+**pin 40 (GPIO 21)** and **pin 39 (GND)** — LED anode (long leg) towards
+the resistor and pin 40, cathode (flat side) to pin 39; both schematics
+in `hardware/` include it (R5, D1). Then:
+
+```bash
+rpi5datv --blink
+```
+
+The LED flashes 0.5 s on / 0.5 s off, three times (3 s), and the program
+exits; no video or frequency needed. Pins 39 and 40 are the last pair on
+the header, so if it flashes, the connector sits on the right pins all
+the way along. `--blink=N` flashes GPIO N instead (any of 0–27; e.g.
+`--blink=12` with an LED on the RF pin). Use a red or green LED: a blue
+or white one may barely light at 3.3 V.
+
 **Experimental: DVB-T for ordinary TVs.** `experiments/dvbt/` makes DVB-T
 (2k, QPSK 1/2, 8 MHz) from a 4-bit resistor DAC on GPIO 22–25, played
 gap-free by two PIO state machines, received on 474 MHz (UK channel 21).
@@ -135,6 +154,7 @@ Advanced options:
 | Option | Meaning | Default |
 |---|---|---|
 | `--plan` | print the frequency plan and exit | |
+| `--blink[=GPIO]` | header check: flash GPIO 21 (pin 40), or GPIO N, 0.5 s on/off for 3 s and exit (see *Checking the header connection*) | GPIO 21 |
 | `--pio-div N` | force the PIO clock divider (sample rate = 200 MHz / N) | automatic |
 | `--pio-max-rate MBS` | maximum data rate to the PIO for automatic choice | 9 MB/s |
 | `--xfer-kb N` | PIO DMA buffer size in KiB (falls back to smaller sizes if the kernel refuses) | 63 |
@@ -299,6 +319,7 @@ RF plan: 437.000000 MHz = 7 x 66.667 MHz - 29.666667 MHz (inverted image, compen
 | `No H.264 encoder available` | libavcodec without libx264; Raspberry Pi OS's FFmpeg includes it |
 | Live input: nothing happens / `Invalid data found` | the writer hasn't started, or the format isn't streamable: send MPEG-TS (`-f mpegts`) |
 | Live input: `underrun-nulls` keep rising | the source is slower than real time or the Pi is overloaded: scale the source down before sending |
+| Not sure the connector is on the right pins | LED + 330 Ω on pins 40/39, then `rpi5datv --blink` (see *Checking the header connection*) |
 | Receiver does not lock | check frequency, SR and FEC match; check `--plan` MER; make sure the receiver isn't overloaded (the GPIO is very close) |
 
 ## Layout

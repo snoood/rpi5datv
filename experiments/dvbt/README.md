@@ -85,7 +85,9 @@ python3 $D/dvbt_rx.py img.cf32 out.ts tc8.ts              # MER + packets
 24, 25 = header pins 15, 16, 18, 22 (LSB first) through 8.06k, 4.02k,
 2.00k, 1.00k (1 %) into one summing node; 47 nH to ground and 22 pF in
 series (high-pass + DC block); coax to the TV's aerial input. GND on
-pin 14. Keep the four leads short and **equal length**: timing skew
+pin 14. The schematic also has the header-check LED (pin 40 → 330 Ω →
+LED → pin 39): run `rpi5datv --blink` first to confirm the connector
+sits on the right pins. Keep the four leads short and **equal length**: timing skew
 between bits is the main quality limit (see the notes). Cable only — no
 aerial (UHF TV channels are broadcast spectrum).
 

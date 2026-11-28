@@ -61,6 +61,7 @@ typedef struct {
     const char *rf_out;
     double duration;
     int plan_only;
+    int blink_gpio;          /* --blink: >= 0 = flash this GPIO and exit */
     int verbose;
 } options_t;
 
@@ -95,6 +96,8 @@ static void usage(FILE *f)
 "      --xfer-kb N        PIO DMA buffer size in KiB (default 63)\n"
 "      --pio-block-kb N   bytes per PIO DMA call in KiB (default 1024)\n"
 "      --plan             print the frequency plan and exit\n"
+"      --blink[=GPIO]     header check: flash GPIO 21 (header pin 40; an LED\n"
+"                         to pin 39, GND) 0.5 s on / 0.5 s off for 3 s, then exit\n"
 "\n"
 "Test outputs (no Pi needed, no RF):\n"
 "      --ts-out FILE      also write the transmitted transport stream\n"
@@ -127,9 +130,10 @@ static int parse_args(int argc, char **argv, options_t *o)
     o->audio = 1;
     o->service = "RPI5DATV";
     o->provider = "RPI5DATV";
+    o->blink_gpio = -1;
 
     enum { O_PIODIV = 1000, O_PIOMAX, O_XFER, O_BLOCK, O_PLAN, O_TSOUT, O_IQOUT, O_IQSPS,
-           O_RFOUT, O_DUR };
+           O_RFOUT, O_DUR, O_BLINK };
     static const struct option longopts[] = {
         { "input", required_argument, 0, 'i' },
         { "testcard", no_argument, 0, 't' },
@@ -149,6 +153,7 @@ static int parse_args(int argc, char **argv, options_t *o)
         { "xfer-kb", required_argument, 0, O_XFER },
         { "pio-block-kb", required_argument, 0, O_BLOCK },
         { "plan", no_argument, 0, O_PLAN },
+        { "blink", optional_argument, 0, O_BLINK },
         { "ts-out", required_argument, 0, O_TSOUT },
         { "iq-out", required_argument, 0, O_IQOUT },
         { "iq-sps", required_argument, 0, O_IQSPS },
@@ -192,6 +197,7 @@ static int parse_args(int argc, char **argv, options_t *o)
         case O_XFER: o->xfer_kb = atoi(optarg); break;
         case O_BLOCK: o->block_kb = atoi(optarg); break;
         case O_PLAN: o->plan_only = 1; break;
+        case O_BLINK: o->blink_gpio = optarg ? (atoi(optarg) < 0 ? 99 : atoi(optarg)) : 21; break;
         case O_TSOUT: o->ts_out = optarg; break;
         case O_IQOUT: o->iq_out = optarg; break;
         case O_IQSPS: o->iq_sps = atoi(optarg); break;
@@ -226,6 +232,12 @@ static int parse_args(int argc, char **argv, options_t *o)
         fprintf(stderr, "option out of range\n");
         return -1;
     }
+    if (o->blink_gpio > 27) {
+        fprintf(stderr, "GPIO numbers must be 0..27\n");
+        return -1;
+    }
+    if (o->blink_gpio >= 0)
+        return 0;                           /* nothing else needed */
     if (!o->plan_only && !o->testcard && !o->input) {
         fprintf(stderr, "need a video file (-i) or the test card (-t)\n");
         return -1;
@@ -276,6 +288,12 @@ int main(int argc, char **argv)
     if (parse_args(argc, argv, &opt) < 0)
         return 2;
     av_log_set_level(opt.verbose ? AV_LOG_INFO : AV_LOG_WARNING);
+
+    if (opt.blink_gpio >= 0) {
+        signal(SIGINT, on_signal);
+        signal(SIGTERM, on_signal);
+        return pio_out_blink(opt.blink_gpio, 3, 500, &g_stop) < 0 ? 1 : 0;
+    }
 
     const int file_mode = opt.iq_out || opt.rf_out || opt.ts_out;
     const int use_pio = !file_mode;
